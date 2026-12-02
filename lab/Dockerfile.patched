@@ -1,0 +1,53 @@
+# =============================================================================
+# PHP2Shell — Patched Lab Container (CVE-2024-4577 FIXED)
+# PHP 8.3.8 (patched) with CGI SAPI + Best-Fit mapping simulator
+# Demonstrates that the same exploit fails on the patched version.
+# =============================================================================
+
+# --- Build stage: compile PHP from source ---
+FROM debian:bookworm-slim AS builder
+
+ARG PHP_VERSION=8.3.8
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential autoconf bison re2c \
+    libxml2-dev libsqlite3-dev pkg-config \
+    wget ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN wget -q "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz" \
+    && tar xzf "php-${PHP_VERSION}.tar.gz" \
+    && cd "php-${PHP_VERSION}" \
+    && ./configure \
+        --enable-cgi \
+        --disable-cli \
+        --disable-phpdbg \
+        --disable-all \
+        --enable-filter \
+        --enable-session \
+        --enable-tokenizer \
+    && make -j"$(nproc)" \
+    && make install
+
+# --- Runtime stage ---
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    apache2 libxml2 libsqlite3-0 curl sed \
+    && a2enmod cgid actions \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /usr/local/bin/php-cgi /usr/local/bin/php-cgi
+
+COPY apache/bestfit-cgi-wrapper.sh /usr/local/bin/bestfit-cgi-wrapper.sh
+RUN chmod +x /usr/local/bin/bestfit-cgi-wrapper.sh
+
+COPY apache/httpd-cgi.conf /etc/apache2/conf-available/php-cgi.conf
+RUN a2enconf php-cgi
+
+COPY php/php.ini /usr/local/lib/php.ini
+
+COPY www/ /var/www/html/
+
+EXPOSE 80
+CMD ["apachectl", "-D", "FOREGROUND"]

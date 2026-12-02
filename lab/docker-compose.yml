@@ -1,0 +1,34 @@
+services:
+  vulnerable:
+    build:
+      context: .
+      dockerfile: Dockerfile.vulnerable
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost/hello.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - lab-net
+
+  patched:
+    build:
+      context: .
+      dockerfile: Dockerfile.patched
+    ports:
+      - "8081:80"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost/hello.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - lab-net
+
+networks:
+  lab-net:
+    driver: bridge

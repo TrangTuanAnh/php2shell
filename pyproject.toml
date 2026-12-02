@@ -1,0 +1,60 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "php2shell"
+version = "1.2.0"
+description = "CVE-2024-4577 PHP CGI Argument Injection - Security Research Toolkit"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "php2shell" }]
+keywords = ["security", "cve-2024-4577", "php", "exploit", "research"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+dependencies = [
+    "click>=8.1",
+    "rich>=13.0",
+    "requests>=2.31",
+]
+
+[project.scripts]
+php2shell = "php2shell.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.4",
+    "mypy>=1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/php2shell"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"defense/yara/cve-2024-4577.yar" = "php2shell/data/rules/cve-2024-4577.yar"
+"defense/sigma/cve-2024-4577.yml" = "php2shell/data/rules/cve-2024-4577.yml"
+"examples/logs/demo-access.log" = "php2shell/data/logs/demo-access.log"
+"examples/logs/evaluation.jsonl" = "php2shell/data/logs/evaluation.jsonl"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: requires Docker lab running"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true

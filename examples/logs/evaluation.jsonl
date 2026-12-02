@@ -1,0 +1,9 @@
+{"log":"192.0.2.1 - - [01/Dec/2026:12:00:00 +0000] \"GET / HTTP/1.1\" 200 128","labels":{"cve-2024-4577":false,"config-file-probe":false}}
+{"log":"192.0.2.2 - - [01/Dec/2026:12:00:01 +0000] \"GET /search?q=%C0%AD HTTP/1.1\" 200 12","labels":{"cve-2024-4577":false,"config-file-probe":false}}
+{"log":"192.0.2.3 - - [01/Dec/2026:12:00:02 +0000] \"GET /search?q=auto_prepend_file HTTP/1.1\" 200 12","labels":{"cve-2024-4577":false,"config-file-probe":false}}
+{"log":"192.0.2.4 - - [01/Dec/2026:12:00:03 +0000] \"POST /index.php?%ADd=1&auto_prepend_file=php://input HTTP/1.1\" 200 42","labels":{"cve-2024-4577":true,"config-file-probe":false}}
+{"log":"192.0.2.5 - - [01/Dec/2026:12:00:04 +0000] \"POST /index.php?%C0%ADd=1&auto_append_file=php://input HTTP/1.1\" 200 42","labels":{"cve-2024-4577":true,"config-file-probe":false}}
+{"log":"192.0.2.6 - - [01/Dec/2026:12:00:05 +0000] \"GET /search?q=php://input HTTP/1.1\" 200 12","labels":{"cve-2024-4577":false,"config-file-probe":false}}
+{"log":"192.0.2.7 - - [01/Dec/2026:12:00:06 +0000] \"GET /docs/.env.example HTTP/1.1\" 200 12","labels":{"cve-2024-4577":false,"config-file-probe":false}}
+{"log":"192.0.2.8 - - [01/Dec/2026:12:00:07 +0000] \"GET /.env?download=1 HTTP/1.1\" 200 256","labels":{"cve-2024-4577":false,"config-file-probe":true}}
+{"log":"192.0.2.9 - - [01/Dec/2026:12:00:08 +0000] \"GET /.git/config HTTP/1.1\" 403 20","labels":{"cve-2024-4577":false,"config-file-probe":true}}
