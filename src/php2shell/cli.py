@@ -493,8 +493,6 @@ def show_info(cve: str) -> None:
 
     if cve in ("2026-129538", "all"):
         pathinfo_info = (
-            "CVE-2026-129538 — PHP-CGI PATH_INFO Out-of-Bounds Read/Write\n"
-            "=" * 60 + "\n\n"
             "CVSS:        6.9 (Medium) — CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N\n"
             "CWE:         CWE-125 (OOB Read), CWE-787 (OOB Write), CWE-823\n"
             "Disclosed:   2026-11-19\n"
