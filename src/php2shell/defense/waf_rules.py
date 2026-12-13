@@ -1,8 +1,12 @@
-"""WAF rule generators for CVE-2024-4577 mitigation."""
+"""WAF rule generators for PHP-CGI vulnerability mitigation."""
 
 
 def generate_modsecurity_rules() -> str:
     return WAFRuleGenerator.generate_modsecurity()
+
+
+def generate_modsecurity_rules_pathinfo() -> str:
+    return WAFRuleGenerator.generate_modsecurity_pathinfo()
 
 
 def generate_nginx_rules() -> str:
@@ -55,6 +59,52 @@ SecRule QUERY_STRING "@rx php://(?:input|filter)" \\
     msg:'CVE-2024-4577: PHP stream wrapper in query string',\\
     tag:'CVE-2024-4577',\\
     severity:'CRITICAL'"
+"""
+
+    @staticmethod
+    def generate_modsecurity_pathinfo() -> str:
+        return """\
+# ModSecurity Rules for CVE-2026-129538
+# PHP-CGI PATH_INFO Out-of-Bounds Read/Write
+
+# Detect abnormally long PATH_INFO that may trigger OOB
+SecRule PATH_INFO "@gt 512" \\
+    "id:2026001,\\
+    phase:1,\\
+    deny,\\
+    status:403,\\
+    msg:'CVE-2026-129538: Abnormally long PATH_INFO',\\
+    tag:'CVE-2026-129538',\\
+    severity:'HIGH'"
+
+# Detect empty PATH_INFO on .php scripts (OOB write trigger)
+SecRule REQUEST_FILENAME "@endsWith .php" \\
+    "id:2026002,\\
+    phase:1,\\
+    chain"
+SecRule PATH_INFO "@streq " \\
+    "deny,\\
+    status:403,\\
+    msg:'CVE-2026-129538: Empty PATH_INFO on PHP script',\\
+    tag:'CVE-2026-129538',\\
+    severity:'HIGH'"
+
+# Detect rapid repeated requests to same PHP with varying PATH_INFO (crash probing)
+SecRule REQUEST_FILENAME "@endsWith .php" \\
+    "id:2026003,\\
+    phase:1,\\
+    pass,\\
+    nolog,\\
+    setvar:ip.pathinfo_count=+1,\\
+    expirevar:ip.pathinfo_count=10"
+SecRule IP:PATHINFO_COUNT "@gt 20" \\
+    "id:2026004,\\
+    phase:1,\\
+    deny,\\
+    status:429,\\
+    msg:'CVE-2026-129538: Rapid PATH_INFO probing detected',\\
+    tag:'CVE-2026-129538',\\
+    severity:'HIGH'"
 """
 
     @staticmethod

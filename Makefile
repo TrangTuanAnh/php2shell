@@ -1,4 +1,5 @@
-.PHONY: install dev lab-up lab-down lab-verify test test-integration lint format clean
+.PHONY: install dev lab-up lab-down lab-verify test test-integration lint format clean \
+       lab-pathinfo-up lab-pathinfo-down lab-pathinfo-verify lab-all-up lab-all-down
 
 install:
 	pip install -e .
@@ -6,14 +7,32 @@ install:
 dev:
 	pip install -e ".[dev]"
 
+# --- CVE-2024-4577 Lab ---
 lab-up:
-	docker compose -f lab/docker-compose.yml up -d --build
+	docker compose -f lab/docker-compose.yml up -d --build vulnerable patched
 
 lab-down:
 	docker compose -f lab/docker-compose.yml down -v
 
 lab-verify:
 	bash lab/scripts/verify-lab.sh
+
+# --- CVE-2026-129538 Lab ---
+lab-pathinfo-up:
+	docker compose -f lab/docker-compose.yml up -d --build pathinfo-vuln pathinfo-patched
+
+lab-pathinfo-down:
+	docker compose -f lab/docker-compose.yml stop pathinfo-vuln pathinfo-patched
+
+lab-pathinfo-verify:
+	bash lab/scripts/verify-pathinfo-lab.sh
+
+# --- All Labs ---
+lab-all-up:
+	docker compose -f lab/docker-compose.yml up -d --build
+
+lab-all-down:
+	docker compose -f lab/docker-compose.yml down -v
 
 test:
 	pytest -v --tb=short -m "not integration"

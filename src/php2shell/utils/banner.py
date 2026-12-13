@@ -18,7 +18,9 @@ def display_banner() -> None:
     banner_text = Text(BANNER, style="bold red")
     subtitle = Text.assemble(
         ("CVE-2024-4577", "bold yellow"),
-        " | ", ("PHP CGI Argument Injection", "dim"),
+        " + ",
+        ("CVE-2026-129538", "bold magenta"),
+        " | ", ("PHP-CGI Research Toolkit", "dim"),
         " | ", (f"v{__version__}", "cyan"),
     )
     panel = Panel(

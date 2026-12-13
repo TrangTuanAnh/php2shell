@@ -1,4 +1,5 @@
 services:
+  # --- CVE-2024-4577: Argument Injection via Best-Fit Mapping ---
   vulnerable:
     build:
       context: .
@@ -22,6 +23,37 @@ services:
       - "8081:80"
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost/hello.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - lab-net
+
+  # --- CVE-2026-129538: PATH_INFO OOB Read/Write ---
+  pathinfo-vuln:
+    build:
+      context: .
+      dockerfile: Dockerfile.pathinfo-vuln
+    ports:
+      - "8082:80"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost/pathinfo_test.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - lab-net
+
+  pathinfo-patched:
+    build:
+      context: .
+      dockerfile: Dockerfile.pathinfo-patched
+    ports:
+      - "8083:80"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost/pathinfo_test.php"]
       interval: 10s
       timeout: 5s
       retries: 3

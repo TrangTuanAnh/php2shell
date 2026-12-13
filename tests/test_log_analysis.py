@@ -7,6 +7,7 @@ from php2shell.defense.evaluation import evaluate_dataset
 from php2shell.defense.log_analyzer import (
     CASE_CONFIG_FILE_PROBE,
     CASE_CVE_2024_4577,
+    CASE_CVE_2026_129538,
     LogAnalyzer,
     analyze_access_log,
 )
@@ -101,6 +102,9 @@ def test_evaluation_reports_metrics_per_case():
     assert report[CASE_CVE_2024_4577].true_positive == 2
     assert report[CASE_CVE_2024_4577].false_positive == 0
     assert report[CASE_CVE_2024_4577].false_negative == 0
+    assert report[CASE_CVE_2026_129538].true_positive == 2
+    assert report[CASE_CVE_2026_129538].false_positive == 0
+    assert report[CASE_CVE_2026_129538].false_negative == 0
     assert report[CASE_CONFIG_FILE_PROBE].true_positive == 2
     assert report[CASE_CONFIG_FILE_PROBE].false_positive == 0
     assert report[CASE_CONFIG_FILE_PROBE].false_negative == 0
@@ -158,17 +162,68 @@ def test_analyze_log_reports_file_read_failure(tmp_path, monkeypatch):
     assert "Could not read access log: permission denied" in result.stderr
 
 
+def test_cve_2026_129538_detects_crash_on_pathinfo(tmp_path):
+    log = tmp_path / "access.log"
+    log.write_text(
+        '192.0.2.10 - - [01/Dec/2026:12:00:00 +0000] '
+        '"GET /index.php/some/path HTTP/1.1" 500 0\n',
+        encoding="utf-8",
+    )
+
+    report = analyze_access_log(log, [CASE_CVE_2026_129538])
+
+    assert len(report.findings) == 1
+    finding = report.findings[0]
+    assert finding.case_id == CASE_CVE_2026_129538
+    assert finding.classification == "crash-attempt"
+    assert any("Server error" in i for i in finding.indicators)
+
+
+def test_cve_2026_129538_ignores_normal_pathinfo(tmp_path):
+    log = tmp_path / "access.log"
+    log.write_text(
+        '192.0.2.11 - - [01/Dec/2026:12:00:00 +0000] '
+        '"GET /index.php/normal/path HTTP/1.1" 200 100\n',
+        encoding="utf-8",
+    )
+
+    report = analyze_access_log(log, [CASE_CVE_2026_129538])
+
+    assert len(report.findings) == 0
+
+
+def test_cve_2026_129538_detects_long_pathinfo(tmp_path):
+    log = tmp_path / "access.log"
+    long_path = "/index.php/" + "A" * 300
+    log.write_text(
+        f'192.0.2.12 - - [01/Dec/2026:12:00:00 +0000] '
+        f'"GET {long_path} HTTP/1.1" 200 100\n',
+        encoding="utf-8",
+    )
+
+    report = analyze_access_log(log, [CASE_CVE_2026_129538])
+
+    assert len(report.findings) == 1
+    assert any("long PATH_INFO" in i for i in report.findings[0].indicators)
+
+
 def test_defend_all_exports_packaged_rule_artifacts(tmp_path):
     result = CliRunner().invoke(main, ["defend", "--type", "all", "-o", str(tmp_path)])
 
     assert result.exit_code == 0, result.output
-    assert {
+    expected = {
         "cve-2024-4577.conf",
         "cve-2024-4577-snort.rules",
         "cve-2024-4577-suricata.rules",
         "cve-2024-4577.yar",
         "cve-2024-4577.yml",
-    } == {path.name for path in tmp_path.iterdir()}
+        "cve-2026-129538.conf",
+        "cve-2026-129538-snort.rules",
+        "cve-2026-129538-suricata.rules",
+        "cve-2026-129538.yar",
+        "cve-2026-129538.yml",
+    }
+    assert expected == {path.name for path in tmp_path.iterdir()}
 
 
 def test_defend_fails_when_requested_packaged_rule_is_missing(tmp_path, monkeypatch):
@@ -192,7 +247,7 @@ def test_evaluation_metrics_match_when_cases_run_individually():
     result = runner.invoke(main, ["evaluate", "--format", "json"])
     assert result.exit_code == 0, result.output
     report = json.loads(result.stdout)
-    assert set(report) == {CASE_CVE_2024_4577, CASE_CONFIG_FILE_PROBE}
+    assert set(report) >= {CASE_CVE_2024_4577, CASE_CONFIG_FILE_PROBE}
 
     for case_id, metrics in report.items():
         result = runner.invoke(main, ["evaluate", "--case", case_id, "--format", "json"])

@@ -11,8 +11,9 @@ from rich.console import Console
 from rich.table import Table
 
 CASE_CVE_2024_4577 = "cve-2024-4577"
+CASE_CVE_2026_129538 = "cve-2026-129538"
 CASE_CONFIG_FILE_PROBE = "config-file-probe"
-CASE_IDS = (CASE_CVE_2024_4577, CASE_CONFIG_FILE_PROBE)
+CASE_IDS = (CASE_CVE_2024_4577, CASE_CVE_2026_129538, CASE_CONFIG_FILE_PROBE)
 
 APACHE_COMBINED_RE = re.compile(
     r'(?P<ip>\S+) \S+ \S+ '
@@ -156,8 +157,47 @@ def detect_config_file_probe(entry: AccessLogEntry) -> LogFinding | None:
     )
 
 
+PATHINFO_PHP_RE = re.compile(r"\.php/", re.IGNORECASE)
+LONG_PATHINFO_RE = re.compile(r"\.php/.{256,}", re.IGNORECASE)
+
+
+def detect_cve_2026_129538(entry: AccessLogEntry) -> LogFinding | None:
+    indicators: list[str] = []
+
+    if not PATHINFO_PHP_RE.search(entry.uri):
+        return None
+
+    if entry.status >= 500:
+        indicators.append(f"Server error ({entry.status}) on PHP PATH_INFO request")
+
+    if LONG_PATHINFO_RE.search(entry.uri):
+        indicators.append("Abnormally long PATH_INFO (>256 chars)")
+
+    php_path_part = entry.uri.split(".php/", 1)
+    if len(php_path_part) == 2 and len(php_path_part[1]) == 0:
+        indicators.append("Empty PATH_INFO after .php/ (OOB write trigger)")
+
+    if not indicators:
+        return None
+
+    classification = "crash-attempt" if entry.status >= 500 else "pathinfo-probe"
+    return LogFinding(
+        line_number=entry.line_number,
+        case_id=CASE_CVE_2026_129538,
+        timestamp=entry.timestamp,
+        ip=entry.ip,
+        method=entry.method,
+        path=entry.path,
+        status=entry.status,
+        indicators=tuple(indicators),
+        classification=classification,
+        request_uri=entry.uri,
+    )
+
+
 DETECTORS = {
     CASE_CVE_2024_4577: detect_cve_2024_4577,
+    CASE_CVE_2026_129538: detect_cve_2026_129538,
     CASE_CONFIG_FILE_PROBE: detect_config_file_probe,
 }
 

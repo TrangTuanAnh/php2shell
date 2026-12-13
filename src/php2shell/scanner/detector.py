@@ -1,4 +1,4 @@
-"""Vulnerability detection pipeline for CVE-2024-4577."""
+"""Vulnerability detection pipeline for PHP-CGI CVEs."""
 
 from __future__ import annotations
 
@@ -12,13 +12,11 @@ from php2shell.scanner.fingerprint import ServerFingerprint
 
 logger = logging.getLogger("php2shell")
 
+# --- CVE-2024-4577 version ranges ---
+
 VULNERABLE_RANGES: list[tuple[tuple[int, int, int], tuple[int, int, int]]] = [
-    # (min_version_inclusive, max_version_exclusive_of_fix)
-    # PHP 8.3.x < 8.3.8
     ((8, 3, 0), (8, 3, 8)),
-    # PHP 8.2.x < 8.2.20
     ((8, 2, 0), (8, 2, 20)),
-    # PHP 8.1.x < 8.1.29
     ((8, 1, 0), (8, 1, 29)),
 ]
 
@@ -27,6 +25,17 @@ EOL_MAJOR_MINOR: set[tuple[int, int]] = {
     (7, 0), (7, 1), (7, 2), (7, 3), (7, 4),
     (8, 0),
 }
+
+# --- CVE-2026-129538 version ranges ---
+
+PATHINFO_VULNERABLE_RANGES: list[tuple[tuple[int, int, int], tuple[int, int, int]]] = [
+    # OOB read dates to PHP 4.3.0, write to 5.2.4
+    # Fixed in 8.2.36, 8.3.37, 8.4.28, 8.5.13
+    ((8, 5, 0), (8, 5, 13)),
+    ((8, 4, 0), (8, 4, 28)),
+    ((8, 3, 0), (8, 3, 37)),
+    ((4, 3, 0), (8, 2, 36)),
+]
 
 
 @dataclass
@@ -62,6 +71,13 @@ def _is_version_vulnerable(version: tuple[int, int, int]) -> bool:
     if major_minor in EOL_MAJOR_MINOR:
         return True
     for range_min, range_fix in VULNERABLE_RANGES:
+        if range_min <= version < range_fix:
+            return True
+    return False
+
+
+def _is_version_pathinfo_vulnerable(version: tuple[int, int, int]) -> bool:
+    for range_min, range_fix in PATHINFO_VULNERABLE_RANGES:
         if range_min <= version < range_fix:
             return True
     return False
@@ -152,6 +168,106 @@ class VulnerabilityDetector:
         else:
             result.checks.append(CheckResult(
                 "Exploit Confirmation", False,
+                "Skipped (use --confirm to enable)",
+            ))
+
+        result.confidence = min(confidence, 1.0)
+        result.vulnerable = confidence >= 0.5
+        return result
+
+
+class PathInfoDetector:
+    """Scanner for CVE-2026-129538 (PATH_INFO OOB read/write)."""
+
+    def __init__(self, transport: HTTPTransport | None = None):
+        self.transport = transport or HTTPTransport()
+        self.fingerprinter = ServerFingerprint(self.transport)
+
+    def scan(self, target: str, confirm: bool = False) -> ScanResult:
+        result = ScanResult(target=target)
+        confidence = 0.0
+
+        # Stage 1: Fingerprint
+        fp = self.fingerprinter.fingerprint(target)
+        result.php_version = fp.php_version
+        result.server = fp.server
+        result.cgi_mode = fp.cgi_mode
+
+        if fp.php_version:
+            parsed = _parse_version(fp.php_version)
+            if parsed and _is_version_pathinfo_vulnerable(parsed):
+                result.checks.append(CheckResult(
+                    "PHP Version", True,
+                    f"PHP/{fp.php_version} vulnerable to CVE-2026-129538",
+                ))
+                confidence += 0.3
+            elif parsed:
+                result.checks.append(CheckResult(
+                    "PHP Version", False,
+                    f"PHP/{fp.php_version} is patched for CVE-2026-129538",
+                ))
+            else:
+                result.checks.append(CheckResult(
+                    "PHP Version", False,
+                    f"Could not parse version: {fp.php_version}",
+                ))
+        else:
+            result.checks.append(CheckResult(
+                "PHP Version", False, "PHP version not detected in headers",
+            ))
+
+        # Stage 2: CGI/FastCGI mode detection
+        if fp.cgi_mode:
+            result.checks.append(CheckResult(
+                "CGI/FastCGI Mode", True, "PHP-CGI or FastCGI detected",
+            ))
+            confidence += 0.2
+        else:
+            result.checks.append(CheckResult(
+                "CGI/FastCGI Mode", False,
+                "CGI/FastCGI mode not detected (may use mod_php/FPM — not affected)",
+            ))
+
+        # Stage 3: PATH_INFO rewrite probe
+        probe_url = f"{target.rstrip('/')}/P2S_pathinfo_probe"
+        resp = self.transport.send_get(probe_url)
+        if resp.status_code >= 500:
+            result.checks.append(CheckResult(
+                "PATH_INFO Probe", True,
+                f"Server returned HTTP {resp.status_code} on PATH_INFO probe — possible crash",
+            ))
+            confidence += 0.3
+        elif resp.success:
+            result.checks.append(CheckResult(
+                "PATH_INFO Probe", False,
+                "PATH_INFO probe returned normally",
+            ))
+        else:
+            result.checks.append(CheckResult(
+                "PATH_INFO Probe", False,
+                f"PATH_INFO probe returned HTTP {resp.status_code}",
+            ))
+
+        # Stage 4: Active confirmation (opt-in)
+        if confirm:
+            from php2shell.core.pathinfo import PathInfoExploit
+
+            engine = PathInfoExploit(target, transport=self.transport)
+            status = engine.check()
+            if status.vulnerable:
+                result.checks.append(CheckResult(
+                    "OOB Confirmation", True,
+                    status.detail,
+                ))
+                confidence += 0.2
+            else:
+                result.checks.append(CheckResult(
+                    "OOB Confirmation", False,
+                    status.detail,
+                ))
+        else:
+            result.checks.append(CheckResult(
+                "OOB Confirmation", False,
                 "Skipped (use --confirm to enable)",
             ))
 
