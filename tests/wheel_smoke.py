@@ -16,6 +16,11 @@ EXPECTED_RULES = {
     "cve-2024-4577-suricata.rules",
     "cve-2024-4577.yar",
     "cve-2024-4577.yml",
+    "cve-2026-129538.conf",
+    "cve-2026-129538-snort.rules",
+    "cve-2026-129538-suricata.rules",
+    "cve-2026-129538.yar",
+    "cve-2026-129538.yml",
 }
 
 
@@ -70,7 +75,7 @@ def main() -> None:
 
         evaluation = run([str(cli), "evaluate", "--format", "json"], temporary_path)
         metrics = json.loads(evaluation.stdout)
-        if set(metrics) != {"cve-2024-4577", "config-file-probe"}:
+        if set(metrics) != {"cve-2024-4577", "cve-2026-129538", "config-file-probe"}:
             raise SystemExit("Evaluation output is missing a bundled detection case")
 
     print("Wheel install and CLI smoke checks passed")
